@@ -1,0 +1,3 @@
+# Attack Wing uses pygame for the window, drawing, keyboard, and sound.
+# Python 3.10 or newer. Install with:  pip install -r requirements.txt
+pygame>=2.5.2

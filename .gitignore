@@ -1,0 +1,27 @@
+# Bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Written when you beat your best score. It is local to your computer.
+highscore.txt
+
+# Packaging
+build/
+dist/
+*.egg-info/
+
+# OS and editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
