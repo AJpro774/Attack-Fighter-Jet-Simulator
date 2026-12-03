@@ -6,10 +6,11 @@ any sprite in Aseprite, LibreSprite, or Piskel and the game will use
 your file. Run `python main.py --export-sprites` to rebuild the PNGs
 from this file (that overwrites hand-painted files).
 
-The shapes are polygons and ellipses. Shading is a short ramp of colors
-with a bright rim toward the sun, which is what makes them look like
-modern pixel art instead of flat icons. Change a polygon if you want a
-new silhouette, or change a ramp if you want a new metal.
+The jets are drawn as separate parts (nose, canopy, wing, tail, intake,
+nozzle) so the silhouette stays a fighter instead of a blob. Other
+shapes are polygons shaded with a short color ramp and a bright rim.
+Change a part if you want a new silhouette, or change a ramp to recolor
+the metal.
 """
 
 from __future__ import annotations
@@ -235,41 +236,182 @@ def _flip_mask(mask: list[list[bool]]) -> list[list[bool]]:
 
 # --- sprites ---------------------------------------------------------------
 
-def _jet_mask(enemy: bool) -> list[list[bool]]:
-    w, h = 72, 32
-    mask = _mask(w, h)
-    # Nose points right. The tail fin is the tall triangle at the back.
-    _fill_poly(mask, [
-        (12, 15), (22, 12), (36, 11), (52, 12), (64, 15),
-        (52, 19), (36, 21), (20, 20), (12, 17),
-    ])
-    _fill_poly(mask, [(10, 16), (16, 4), (22, 5), (24, 14), (14, 16)])
-    _fill_poly(mask, [(8, 14), (16, 13), (16, 18), (8, 18)])
-    _fill_poly(mask, [(24, 18), (48, 19), (38, 28), (20, 26), (18, 19)])
-    _fill_ellipse(mask, 50, 12, 8, 4.2)
-    if enemy:
-        mask = _flip_mask(mask)
-    return mask
+def _part_grid(w: int, h: int) -> list[list[str]]:
+    return [["."] * w for _ in range(h)]
+
+
+def _stamp(grid: list[list[str]], x: int, y: int, part: str) -> None:
+    if 0 <= y < len(grid) and 0 <= x < len(grid[0]) and part != ".":
+        grid[y][x] = part
+
+
+def _stamp_rect(grid: list[list[str]], x0: int, y0: int, x1: int, y1: int, part: str) -> None:
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            _stamp(grid, x, y, part)
+
+
+def _stamp_poly(grid: list[list[str]], pts: list[tuple[float, float]], part: str) -> None:
+    h = len(grid)
+    ys = [p[1] for p in pts]
+    for y in range(max(0, int(min(ys))), min(h - 1, int(max(ys))) + 1):
+        xs: list[float] = []
+        for i in range(len(pts)):
+            x1, y1 = pts[i]
+            x2, y2 = pts[(i + 1) % len(pts)]
+            if ((y1 <= y < y2) or (y2 <= y < y1)) and y2 != y1:
+                t = (y - y1) / (y2 - y1)
+                xs.append(x1 + t * (x2 - x1))
+        xs.sort()
+        for i in range(0, len(xs) - 1, 2):
+            for x in range(round(xs[i]), round(xs[i + 1]) + 1):
+                _stamp(grid, x, y, part)
+
+
+def _stamp_ellipse(
+    grid: list[list[str]], cx: float, cy: float, rx: float, ry: float, part: str, y_max: int | None = None
+) -> None:
+    h, w = len(grid), len(grid[0])
+    for y in range(h):
+        if y_max is not None and y > y_max:
+            continue
+        for x in range(w):
+            if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1:
+                _stamp(grid, x, y, part)
+
+
+def _player_parts() -> list[list[str]]:
+    """F-16-like side view. Nose points right. Parts stay thin on purpose."""
+    g = _part_grid(68, 30)
+    # Slim fuselage, only about five pixels tall.
+    _stamp_rect(g, 8, 12, 52, 16, "F")
+    for i, x in enumerate(range(53, 65)):
+        inset = min(2, i // 4)
+        _stamp_rect(g, x, 12 + inset, x, 16 - inset, "N")
+    _stamp(g, 64, 14, "N")
+    # Bubble canopy forward of the wing, sitting on the spine.
+    _stamp_ellipse(g, 45, 10, 7, 5, "C", y_max=12)
+    # Single vertical tail, swept back toward the nozzle.
+    _stamp_poly(g, [(17, 12), (12, 12), (6, 2), (9, 1), (13, 7), (16, 12)], "T")
+    # Swept wing, kept thin so it doesn't become a belly.
+    _stamp_poly(g, [(46, 16), (32, 16), (20, 22), (24, 23), (36, 18), (48, 17)], "W")
+    # Chin intake. The front lip is a black mouth (see the shader).
+    _stamp_rect(g, 36, 17, 50, 21, "I")
+    # Engine nozzle, then the stabilator so the tailplane stays visible.
+    _stamp_rect(g, 3, 13, 8, 16, "Z")
+    _stamp_poly(g, [(1, 14), (10, 13), (12, 15), (2, 17)], "H")
+    # One small missile on a pylon under the wing.
+    _stamp_rect(g, 30, 21, 30, 22, "W")
+    _stamp_rect(g, 26, 22, 38, 23, "M")
+    _stamp(g, 39, 22, "M")
+    return g
+
+
+def _drone_parts() -> list[list[str]]:
+    """Twin-tail unmanned jet, nose right. No cockpit glass, just a sensor."""
+    g = _part_grid(68, 32)
+    _stamp_rect(g, 12, 13, 46, 17, "F")
+    for i, x in enumerate(range(47, 66)):
+        inset = min(2, i // 6)
+        _stamp_rect(g, x, 13 + inset, x, 17 - inset, "N")
+    _stamp(g, 65, 15, "N")
+    # Long chine from the nose into the wing, the Flanker/F-22 line.
+    _stamp_poly(g, [(54, 13), (40, 10), (30, 14), (38, 15), (50, 14)], "F")
+    # Cranked delta wing.
+    _stamp_poly(g, [(48, 17), (34, 17), (18, 26), (23, 27), (32, 20), (50, 18)], "W")
+    # Two thin tails, offset so both show in side view.
+    _stamp_poly(g, [(20, 13), (16, 13), (11, 2), (13, 1), (17, 8), (19, 13)], "T")
+    _stamp_poly(g, [(25, 13), (21, 12), (17, 3), (19, 2), (22, 9), (24, 13)], "T")
+    # Twin nozzles, then the tailplanes so they aren't buried in the pipes.
+    _stamp_rect(g, 3, 13, 9, 17, "Z")
+    _stamp_poly(g, [(1, 12), (12, 11), (12, 13), (2, 14)], "H")
+    _stamp_poly(g, [(1, 17), (12, 16), (12, 18), (2, 19)], "H")
+    # Sensor turret instead of a canopy. One pixel of it is a red lens.
+    _stamp_ellipse(g, 50, 12, 3, 2.4, "S", y_max=14)
+    # Missile tucked against the wing, not floating under it.
+    _stamp_rect(g, 34, 21, 34, 22, "W")
+    _stamp_rect(g, 28, 22, 42, 23, "M")
+    _stamp(g, 43, 22, "M")
+    return g
+
+
+def _shade_fighter(grid: list[list[str]], enemy: bool) -> list[list]:
+    """Color a part map. Top edges catch the sun. Bellies stay dark."""
+    h, w = len(grid), len(grid[0])
+    blue = (64, 104, 148)
+    img: list[list] = [[None for _ in range(w)] for _ in range(h)]
+    for y in range(h):
+        for x in range(w):
+            part = grid[y][x]
+            if part == ".":
+                continue
+            above = y == 0 or grid[y - 1][x] == "."
+            below = y == h - 1 or grid[y + 1][x] == "."
+            if part == "C":
+                # Glass: dark frame along the bottom, bright highlight up front.
+                if below or grid[y + 1][x] != "C":
+                    color = (12, 28, 48)
+                elif above:
+                    color = (220, 246, 255)
+                else:
+                    color = CANOPY[2] if x > 44 else CANOPY[1]
+            elif part == "S":
+                color = (8, 8, 12) if not above else (180, 32, 36)
+            elif part == "Z":
+                # Open nozzle: black throat, bright metal lip.
+                color = (8, 8, 12) if x < 5 else (STEEL[5] if not enemy else (70, 24, 28))
+            elif part == "I":
+                # The open mouth of the intake is the end nearer the nose.
+                color = (6, 8, 12) if x > 46 else (STEEL[2] if not enemy else (28, 10, 16))
+            elif part == "M":
+                color = (210, 214, 220) if y % 2 == 0 else (90, 96, 108)
+                if x > 34:
+                    color = (255, 196, 90)
+            else:
+                ramp = RED if enemy else STEEL
+                # 0 at the top of this column of the same part, 1 at the bottom.
+                top = y
+                while top > 0 and grid[top - 1][x] == part:
+                    top -= 1
+                bot = y
+                while bot + 1 < h and grid[bot + 1][x] == part:
+                    bot += 1
+                t = 0 if bot == top else (y - top) / (bot - top)
+                idx = min(len(ramp) - 1, int((1 - t) * (len(ramp) - 2) + 1))
+                color = ramp[idx]
+                if enemy and t > 0.55:
+                    color = (12, 8, 12)
+                elif not enemy and t < 0.45 and ((x // 5) + (y // 3)) % 4 == 0:
+                    color = _mix(color, blue, 0.55)
+                if above:
+                    color = _mix(color, WARM if not enemy else (220, 64, 56), 0.7)
+                elif below:
+                    color = _mix(color, INK, 0.45)
+            # One-pixel ink edge on the silhouette, except the lit top.
+            neighbor_empty = False
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                if not (0 <= ny < h and 0 <= nx < w) or grid[ny][nx] == ".":
+                    neighbor_empty = True
+                    break
+            if neighbor_empty and not above and part not in "CS":
+                color = _mix(color, INK, 0.55)
+            img[y][x] = (*color, 255)
+    if not enemy:
+        for y in range(1, h):
+            for x in range(w):
+                if grid[y][x] == "C" and grid[y - 1][x] == "." and x >= 46:
+                    img[y][x] = (248, 252, 255, 255)
+    return img
 
 
 def _jet(enemy: bool) -> pygame.Surface:
-    mask = _jet_mask(enemy)
-    ramp = RED if enemy else STEEL
-    rim = COOL if enemy else WARM
-    img = _shade(mask, ramp, rim)
-    cx = (72 - 1 - 50) if enemy else 50
-    _paint_glass(img, mask, cx, 12, 8, 4.2, AMBER if enemy else CANOPY)
-    # A dark nozzle so the flame has a place to sit.
-    nozzle_x = 66 if enemy else 9
-    for dy in range(-1, 2):
-        y = 16 + dy
-        if _inside(mask, nozzle_x, y):
-            img[y][nozzle_x] = (14, 16, 22, 255)
-    # One thin panel line, so the body isn't a single smooth blob.
-    for x in range(20, 52):
-        xx = (71 - x) if enemy else x
-        if _inside(mask, xx, 16):
-            img[16][xx] = (*_mix(img[16][xx][:3], INK, 0.4), 255)
+    # Shade while the nose still points right, then mirror the drone so
+    # its light (from the upper right) stays consistent after the flip.
+    grid = _drone_parts() if enemy else _player_parts()
+    img = _shade_fighter(grid, enemy)
+    if enemy:
+        img = [row[::-1] for row in img]
     return _surface(_crop(img))
 
 

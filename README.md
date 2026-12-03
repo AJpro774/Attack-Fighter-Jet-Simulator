@@ -68,7 +68,7 @@ game/
 
 ## Editing the sprites
 
-The built-in jets, clouds, and explosions are drawn in `game/sprite_art.py` and saved as PNG files in `assets/sprites/`. Each shape is a polygon or ellipse, then shaded with a short color ramp and a bright rim. Change a ramp (for example `STEEL` or `RED`) to recolor a metal, or change a polygon if you want a new silhouette.
+The built-in jets, clouds, and explosions are drawn in `game/sprite_art.py` and saved as PNG files in `assets/sprites/`. The player is a single-tail fighter in grey and blue, with a bubble canopy and a chin intake. Enemy drones are twin-tail jets in dark red and black, with a sensor turret instead of a cockpit. Both are built from separate parts (nose, wing, tail, intake, nozzle) so the silhouette stays a jet. Change a ramp such as `STEEL` or `RED` to recolor one, or move a part if you want a new shape.
 
 Two ways to change a picture:
 
