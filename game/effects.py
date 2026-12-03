@@ -15,6 +15,28 @@ from game.assets import Assets
 from game.pixelfont import draw_text
 from game.settings import COLORS, INTERNAL_H, INTERNAL_W
 
+_GLOWS: dict[tuple[int, tuple[int, int, int]], pygame.Surface] = {}
+
+
+def blit_glow(surface: pygame.Surface, center: tuple[float, float], radius: int, color: tuple[int, int, int]) -> None:
+    """A soft colored disc. Nearest-neighbor scaling keeps the steps chunky on purpose."""
+    if radius < 2:
+        return
+    key = (radius, color)
+    glow = _GLOWS.get(key)
+    if glow is None:
+        glow = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
+        glow.fill((0, 0, 0, 0))
+        for ring in range(radius, 0, -1):
+            # Alpha falls off so the middle is bright and the rim disappears.
+            fade = (1 - ring / radius) ** 1.6
+            alpha = int(150 * fade)
+            if alpha < 4:
+                continue
+            pygame.draw.circle(glow, (*color, alpha), (radius, radius), ring)
+        _GLOWS[key] = glow
+    surface.blit(glow, (int(center[0]) - radius, int(center[1]) - radius))
+
 
 class Explosion:
     FRAME_COUNT = 5
@@ -55,6 +77,9 @@ class Explosion:
         image = self.images[index]
         x = int(self.world_x - camera - image.get_width() / 2)
         y = int(self.y - image.get_height() / 2)
+        # A warm halo behind the painted burst, stronger while it is young.
+        halo = 8 + index * 3
+        blit_glow(surface, (x + image.get_width() / 2, y + image.get_height() / 2), halo, (255, 140, 48))
         surface.blit(image, (x, y))
 
 
@@ -70,7 +95,7 @@ class Spark:
     def update(self, dt: float) -> None:
         self.world_x += self.vx * dt
         self.y += self.vy * dt
-        self.vy += 0.05 * dt
+        self.vy += 0.08 * dt
         self.life -= dt
 
     def draw(self, surface: pygame.Surface, camera: float) -> None:
@@ -81,23 +106,79 @@ class Spark:
 
 
 class Puff:
-    """One pixel of engine smoke. Faster flight leaves the puffs farther apart."""
+    """A small puff of engine smoke. Faster flight leaves them farther apart."""
 
     def __init__(self, world_x: float, y: float) -> None:
         self.world_x = world_x
         self.y = y
-        self.life = 16.0
+        self.life = 18.0
+        self.max_life = 18.0
 
     def update(self, dt: float) -> None:
         self.life -= dt
+        self.y -= 0.08 * dt
 
     def draw(self, surface: pygame.Surface, camera: float) -> None:
         x = int(self.world_x - camera)
         y = int(self.y)
         if not (0 <= x < INTERNAL_W and 0 <= y < INTERNAL_H):
             return
-        color = COLORS["highlight"] if self.life > 8 else COLORS["cloud"]
-        surface.set_at((x, y), color)
+        fade = max(0.0, self.life / self.max_life)
+        alpha = int(160 * fade)
+        size = 2 if fade > 0.45 else 3
+        puff = pygame.Surface((size, size), pygame.SRCALPHA)
+        color = COLORS["highlight"] if fade > 0.5 else COLORS["cloud"]
+        puff.fill((*color, alpha))
+        surface.blit(puff, (x, y))
+
+
+class Smoke:
+    """Trail behind a missile. It grows faint and drifts up."""
+
+    def __init__(self, world_x: float, y: float) -> None:
+        self.world_x = world_x
+        self.y = y
+        self.life = 26.0
+        self.max_life = 26.0
+
+    def update(self, dt: float) -> None:
+        self.life -= dt
+        self.y -= 0.12 * dt
+
+    def draw(self, surface: pygame.Surface, camera: float) -> None:
+        fade = max(0.0, self.life / self.max_life)
+        size = 2 + int((1 - fade) * 3)
+        x = int(self.world_x - camera - size / 2)
+        y = int(self.y - size / 2)
+        if x < -8 or x > INTERNAL_W or y < -8 or y > INTERNAL_H:
+            return
+        puff = pygame.Surface((size, size), pygame.SRCALPHA)
+        puff.fill((176, 190, 206, int(130 * fade)))
+        surface.blit(puff, (x, y))
+
+
+class Debris:
+    """A tiny chunk that falls after something breaks."""
+
+    def __init__(self, world_x: float, y: float, vx: float, vy: float, color: tuple[int, int, int]) -> None:
+        self.world_x = world_x
+        self.y = y
+        self.vx = vx
+        self.vy = vy
+        self.color = color
+        self.life = 28.0
+
+    def update(self, dt: float) -> None:
+        self.world_x += self.vx * dt
+        self.y += self.vy * dt
+        self.vy += 0.12 * dt
+        self.life -= dt
+
+    def draw(self, surface: pygame.Surface, camera: float) -> None:
+        x = int(self.world_x - camera)
+        y = int(self.y)
+        if 0 <= x < INTERNAL_W - 1 and 0 <= y < INTERNAL_H - 1:
+            surface.fill(self.color, (x, y, 2, 2))
 
 
 class FloatText:

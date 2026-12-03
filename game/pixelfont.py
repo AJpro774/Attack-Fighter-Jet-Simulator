@@ -433,8 +433,13 @@ def draw_text(
     scale: int = 1,
     align: str = "left",
     outline: bool = True,
+    shadow: bool = False,
 ) -> None:
-    """Draw uppercase pixel text. align is 'left', 'center', or 'right'."""
+    """Draw uppercase pixel text. align is 'left', 'center', or 'right'.
+
+    outline is the chunky arcade edge. shadow is a single dark pixel,
+    which reads cleaner on the HUD.
+    """
     text = text.upper()
     if align == "center":
         x -= measure(text, scale) // 2
@@ -447,6 +452,8 @@ def draw_text(
             # Spaces and unknown marks still take a slot so the line stays even.
             continue
         left = x + index * _ADVANCE * scale
+        if shadow:
+            _stamp(surface, glyph, left + scale, y + scale, _OUTLINE, scale)
         if outline:
             for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                 _stamp(surface, glyph, left + dx * scale, y + dy * scale, _OUTLINE, scale)

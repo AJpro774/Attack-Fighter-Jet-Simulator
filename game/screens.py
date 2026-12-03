@@ -12,39 +12,39 @@ import pygame
 
 from game.assets import Assets
 from game.pixelfont import draw_text
-from game.settings import (
-    COLORS,
-    GAME_VERSION,
-    GROUND_Y,
-    INTERNAL_H,
-    INTERNAL_W,
-    PLAYER_ENGINE,
-)
+from game.settings import COLORS, GAME_VERSION, GROUND_Y, INTERNAL_H, INTERNAL_W
+from game.sprite_art import ANCHORS
 
 _DIM: pygame.Surface | None = None
 
 
 def draw_title(surface: pygame.Surface, assets: Assets, time: float, best: int) -> None:
     white = COLORS["white"]
-    draw_text(surface, "ROGUE DRONES AHEAD", INTERNAL_W // 2, 18, COLORS["yellow"], align="center")
-    draw_text(surface, "ATTACK", INTERNAL_W // 2, 32, white, scale=3, align="center")
-    draw_text(surface, "WING", INTERNAL_W // 2, 58, COLORS["orange"], scale=3, align="center")
+    cx = INTERNAL_W // 2
+    draw_text(surface, "ROGUE DRONES AHEAD", cx, 28, COLORS["yellow"], align="center", outline=False, shadow=True)
+    draw_text(surface, "ATTACK", cx, 46, white, scale=3, align="center")
+    draw_text(surface, "WING", cx, 78, COLORS["orange"], scale=3, align="center")
 
-    bob = math.sin(time * 0.07) * 3
-    _draw_decor_jet(surface, assets, 22, 86 + bob, time)
+    bob = math.sin(time * 0.07) * 4
+    _draw_decor_jet(surface, assets, 36, 128 + bob, time)
 
+    # A small panel so the prompt stays readable over the hills.
+    _panel(surface, pygame.Rect(cx - 108, 168, 216, 50))
     if int(time / 28) % 2 == 0:
-        draw_text(surface, "PRESS ENTER", INTERNAL_W // 2, 112, white, align="center")
-    draw_text(surface, "ARROWS OR WASD FLY", INTERNAL_W // 2, 128, COLORS["highlight"], align="center")
-    draw_text(surface, "SPACE GUN   X MISSILE", INTERNAL_W // 2, 138, COLORS["highlight"], align="center")
+        draw_text(surface, "PRESS ENTER", cx, 174, white, align="center", outline=False, shadow=True)
+    draw_text(surface, "ARROWS OR WASD FLY", cx, 188, COLORS["highlight"], align="center", outline=False, shadow=True)
+    draw_text(surface, "SPACE GUN   X MISSILE", cx, 200, COLORS["highlight"], align="center", outline=False, shadow=True)
+    draw_text(surface, f"BEST {best:06d}", 10, INTERNAL_H - 14, COLORS["sand"], outline=False, shadow=True)
     draw_text(
         surface,
-        f"BEST {best:06d}",
-        8,
-        INTERNAL_H - 12,
+        f"V{GAME_VERSION}",
+        INTERNAL_W - 8,
+        INTERNAL_H - 14,
         COLORS["sand"],
+        align="right",
+        outline=False,
+        shadow=True,
     )
-    draw_text(surface, f"V{GAME_VERSION}", INTERNAL_W - 6, INTERNAL_H - 12, COLORS["sand"], align="right")
 
 
 def draw_hint(surface: pygame.Surface) -> None:
@@ -53,7 +53,7 @@ def draw_hint(surface: pygame.Surface) -> None:
         surface,
         "SPACE SHOOTS    X MISSILE",
         INTERNAL_W // 2,
-        GROUND_Y - 20,
+        GROUND_Y - 28,
         COLORS["white"],
         align="center",
     )
@@ -61,31 +61,37 @@ def draw_hint(surface: pygame.Surface) -> None:
 
 def draw_pause(surface: pygame.Surface) -> None:
     _dim(surface)
-    _panel(surface, pygame.Rect(78, 48, 164, 78))
-    draw_text(surface, "PAUSED", INTERNAL_W // 2, 58, COLORS["white"], scale=2, align="center")
-    draw_text(surface, "ENTER RESUME", INTERNAL_W // 2, 82, COLORS["highlight"], align="center")
-    draw_text(surface, "R RETRY   ESC TITLE", INTERNAL_W // 2, 96, COLORS["highlight"], align="center")
+    _panel(surface, pygame.Rect(INTERNAL_W // 2 - 120, 78, 240, 96))
+    cx = INTERNAL_W // 2
+    draw_text(surface, "PAUSED", cx, 92, COLORS["white"], scale=2, align="center")
+    draw_text(surface, "ENTER RESUME", cx, 122, COLORS["highlight"], align="center", outline=False, shadow=True)
+    draw_text(surface, "R RETRY   ESC TITLE", cx, 140, COLORS["highlight"], align="center", outline=False, shadow=True)
 
 
 def draw_game_over(surface: pygame.Surface, score: int, best: int, new_best: bool) -> None:
     _dim(surface)
-    _panel(surface, pygame.Rect(58, 40, 204, 100))
-    draw_text(surface, "GAME OVER", INTERNAL_W // 2, 50, COLORS["white"], scale=2, align="center")
-    draw_text(surface, f"SCORE {score:06d}", INTERNAL_W // 2, 74, COLORS["yellow"], align="center")
+    _panel(surface, pygame.Rect(INTERNAL_W // 2 - 140, 64, 280, 124))
+    cx = INTERNAL_W // 2
+    draw_text(surface, "GAME OVER", cx, 78, COLORS["white"], scale=2, align="center")
+    draw_text(surface, f"SCORE {score:06d}", cx, 110, COLORS["yellow"], align="center", outline=False, shadow=True)
     if new_best:
-        draw_text(surface, "NEW BEST!", INTERNAL_W // 2, 88, COLORS["orange"], align="center")
+        draw_text(surface, "NEW BEST!", cx, 128, COLORS["orange"], align="center")
     else:
-        draw_text(surface, f"BEST {best:06d}", INTERNAL_W // 2, 88, COLORS["highlight"], align="center")
-    draw_text(surface, "ENTER RETRY", INTERNAL_W // 2, 106, COLORS["white"], align="center")
-    draw_text(surface, "ESC TITLE", INTERNAL_W // 2, 118, COLORS["highlight"], align="center")
+        draw_text(surface, f"BEST {best:06d}", cx, 128, COLORS["highlight"], align="center", outline=False, shadow=True)
+    draw_text(surface, "ENTER RETRY", cx, 150, COLORS["white"], align="center")
+    draw_text(surface, "ESC TITLE", cx, 164, COLORS["highlight"], align="center", outline=False, shadow=True)
 
 
 def _draw_decor_jet(surface: pygame.Surface, assets: Assets, x: float, y: float, time: float) -> None:
+    from game.effects import blit_glow
+
     flame_name = "flame_2" if int(time / 4) % 2 == 0 else "flame_1"
     flame = assets.get(flame_name)
     body = assets.get("player")
-    flame_x = int(x + PLAYER_ENGINE[0] - flame.get_width())
-    flame_y = int(y + PLAYER_ENGINE[1] - flame.get_height() / 2)
+    ex, ey = ANCHORS["player"]["engine"]
+    blit_glow(surface, (x + ex - 4, y + ey), 10, COLORS["orange"])
+    flame_x = int(x + ex - flame.get_width())
+    flame_y = int(y + ey - flame.get_height() / 2)
     surface.blit(flame, (flame_x, flame_y))
     surface.blit(body, (int(x), int(y)))
 

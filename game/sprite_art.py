@@ -1,366 +1,507 @@
-"""Pixel pictures for Attack Wing, drawn as text grids.
+"""Default pixel art for Attack Wing.
 
-How to edit a sprite
---------------------
-Each string is one row of pixels. Every row in a picture must be the
-same width. Characters map to the palette below. "." is empty air.
+These pictures are drawn in code, then saved as PNG files in
+assets/sprites/. A PNG in that folder always wins, so you can repaint
+any sprite in Aseprite, LibreSprite, or Piskel and the game will use
+your file. Run `python main.py --export-sprites` to rebuild the PNGs
+from this file (that overwrites hand-painted files).
 
-After you change a picture, rebuild the PNG files the game loads:
-
-    python main.py --export-sprites
-
-You can also draw over the PNG in assets/sprites/ with a pixel editor
-(Piskel, LibreSprite, Aseprite, or Paint — keep the background transparent).
-If a PNG exists, the game uses it and ignores the grid until you export again.
-
-Check this file without starting the game:
-
-    python -m game.sprite_art
+The shapes are polygons and ellipses. Shading is a short ramp of colors
+with a bright rim toward the sun, which is what makes them look like
+modern pixel art instead of flat icons. Change a polygon if you want a
+new silhouette, or change a ramp if you want a new metal.
 """
 
 from __future__ import annotations
 
-from game.settings import COLORS
+import math
+import random
 
-# 16 colors, including transparent. Keep new pictures inside this set
-# so the game looks like it was drawn with one box of pencils.
-PALETTE: dict[str, tuple[int, int, int] | None] = {
-    ".": None,
-    "o": COLORS["outline"],
-    "d": COLORS["dark"],
-    "b": COLORS["steel"],
-    "h": COLORS["highlight"],
-    "w": COLORS["white"],
-    "c": COLORS["sky"],
-    "n": COLORS["sky_deep"],
-    "f": COLORS["orange"],
-    "y": COLORS["yellow"],
-    "r": COLORS["red"],
-    "g": COLORS["green"],
-    "G": COLORS["green_dark"],
-    "s": COLORS["sand"],
-    "a": COLORS["cloud"],
+import pygame
+
+# Attachment points on the painted sprites, measured from the top-left.
+# If you replace player.png with a different size, update these so the
+# cannon, the flame, and a drone's flame still line up.
+ANCHORS = {
+    "player": {"nose": (54, 14), "engine": (2, 15)},
+    "enemy_jet": {"engine": (56, 15)},
 }
 
-# The player's jet faces right. The nose is the right edge, the engine
-# the left edge. Flame pictures are drawn just behind the engine.
-PLAYER = [
-    "....o.............................",
-    "...oho............................",
-    "..ohhho................oco........",
-    ".ohbbho..............ocnnco.......",
-    ".obbbbo.............ochhhco.......",
-    "...ohhhhhhhhhbbbbbbbbbbbo.........",
-    ".ohbbbbbbbbbbbbbbbbbbbbbbbbo......",
-    "obbbbbbbbbbbbbbbbbbbbbbbbbbbbbbo..",
-    "ooddddddddddddddddddddddddddddo...",
-    "oodddddddddddddddddddddo..........",
-    "...odddddddddddddddo..............",
-    ".....odddddddddddo................",
-    ".......odddddddo..................",
+# Cool steel in sunlight, and a warm rim. Enemies use the red ramp with
+# a cool rim so the two teams separate at a glance.
+STEEL = [
+    (18, 24, 36),
+    (36, 48, 68),
+    (58, 76, 100),
+    (88, 110, 138),
+    (124, 148, 172),
+    (168, 190, 208),
+    (214, 228, 240),
 ]
-
-# Drones face left, toward the player.
-ENEMY_JET = [
-    ".............................o....",
-    "............................oho...",
-    "........oyo................ohhho..",
-    ".......oyffyo..............ohrrho.",
-    ".......oyhhhyo.............orrrro.",
-    ".........orrrrrrrrrrrhhhhhhhhho...",
-    "......orrrrrrrrrrrrrrrrrrrrrrrrho.",
-    "..orrrrrrrrrrrrrrrrrrrrrrrrrrrrrro",
-    "...oddddddddddddddddddddddddddddoo",
-    "..........odddddddddddddddddddddoo",
-    "..............odddddddddddddddo...",
-    "................odddddddddddo.....",
-    "..................odddddddo.......",
+RED = [
+    (42, 14, 22),
+    (86, 22, 34),
+    (132, 32, 44),
+    (176, 48, 54),
+    (214, 84, 74),
+    (236, 138, 116),
+    (255, 198, 176),
 ]
-
-TANK = [
-    "...orrrro...............",
-    "rrorhhhhhro.............",
-    ".orrrrrrrrro............",
-    "orrrrrrrrrrrro..........",
-    "odddddddddddddo.........",
-    "oooooooooooooooo........",
-    "o..o..o..o..o..o........",
-    ".oo..oo....oo..oo.......",
-]
-
-RADAR = [
-    ".....oooo.....",
-    "...oohhhhho...",
-    "..ohhbbbbhho..",
-    "..ohbbbbbbho..",
-    "...obbbbbo....",
-    ".....oooo.....",
-    "......oo......",
-    "......oo......",
-    "....oooooo....",
-    "...odddddo....",
-    "..odddddddo...",
-]
-
-BULLET_PLAYER = [
-    ".yyy.",
-    "yyyyy",
-    ".yyy.",
-]
-
-BULLET_ENEMY = [
-    ".rr.",
-    "rrrr",
-    "rrrr",
-    ".rr.",
-]
-
-MISSILE = [
-    ".....ossso.....",
-    "...osbbbbso....",
-    ".oyybbbbbbbbbo.",
-    "oybbbbbbbbbbbbo",
-    ".oyybbbbbbbbbo.",
-    "...osbbbbso....",
-    ".....ossso.....",
-]
-
-# Flames are separate so you can redraw the jet without redoing the fire.
-# The bright end (f / y) sits against the engine.
-FLAME_0 = [
-    "...y..",
-    "..yyy.",
-    ".yyyyf",
-    "..yyy.",
-    "...y..",
-]
-
-FLAME_1 = [
-    "..yy..",
-    ".yyyy.",
-    "yyyyff",
-    ".yyyy.",
-    "..yy..",
-]
-
-FLAME_2 = [
-    ".yyy..",
-    "yyyyy.",
-    "yyyfff",
-    "yyyyy.",
-    ".yyy..",
-]
-
-EXPLOSION_0 = [
-    "............",
-    "............",
-    "............",
-    ".....yy.....",
-    "....ywwy....",
-    ".....yy.....",
-    "............",
-    "............",
-    "............",
-    "............",
-    "............",
-    "............",
-]
-
-EXPLOSION_1 = [
-    "............",
-    "............",
-    "....yyyy....",
-    "...yffffy...",
-    "..yfwwwwfy..",
-    "..yffwwffy..",
-    "...yffffy...",
-    "....yyyy....",
-    "............",
-    "............",
-    "............",
-    "............",
-]
-
-EXPLOSION_2 = [
-    "............",
-    "...yy..yy...",
-    "..yffffffy..",
-    ".yffrrrrffy.",
-    ".yfrwwwwrfy.",
-    ".yffrwwrffy.",
-    ".yffrrrrffy.",
-    "..yffffffy..",
-    "...yyffyy...",
-    ".....yy.....",
-    "............",
-    "............",
-]
-
-EXPLOSION_3 = [
-    "............",
-    "..rr....rr..",
-    ".rff....ffr.",
-    ".rf.yyyy.fr.",
-    "rf.y....y.fr",
-    "rf.y.ww.y.fr",
-    "rf.y....y.fr",
-    ".rf.yyyy.fr.",
-    ".rff....ffr.",
-    "..rr....rr..",
-    "............",
-    "............",
-]
-
-EXPLOSION_4 = [
-    "............",
-    "..aa....aa..",
-    ".a..a..a..a.",
-    "a...a..a...a",
-    ".a...aa...a.",
-    "....aaaa....",
-    ".a...aa...a.",
-    "a...a..a...a",
-    ".a..a..a..a.",
-    "..aa....aa..",
-    "............",
-    "............",
-]
-
-CLOUD_0 = [
-    "....wwww......",
-    "..wwaaaaww....",
-    ".waawwwwwaaw..",
-    "wwwwwwwwwwww..",
-    ".wwwwwwwwww...",
-]
-
-CLOUD_1 = [
-    "...wwww..",
-    ".wwaaaaw.",
-    "wwwwwwwww",
-    ".wwwwwww.",
-]
-
-CLOUD_2 = [
-    "......wwwww.......",
-    "...wwwaaaawww.....",
-    ".wwwwwwwwwwwwww...",
-    "wwwwwwwwwwwwwwww..",
-    ".wwwwwwwwwwwwww...",
-    "....wwwwwwww......",
-]
-
-TREE = [
-    ".....oggo......",
-    "...ogggggo.....",
-    "..ogggggggo....",
-    ".ogggGgGgggo...",
-    "ogggggggggggo..",
-    "ogggggggggggo..",
-    ".ogggGgGgggo...",
-    "..ogggggggo....",
-    "....oggggo.....",
-    "......odo......",
-    "......odo......",
-    "......odo......",
-    "......odo......",
-    ".....osdo......",
-    "....ossso......",
-    "...osssso......",
-]
-
-BUSH = [
-    "...oggo....",
-    ".ogggggo...",
-    "ogggGgGggo.",
-    "ogggggggggo",
-    ".ogggGgGgo.",
-    "..ogggggo..",
-    "....oGo....",
-]
-
-ROCK = [
-    "...ssss...",
-    "..ssooss..",
-    ".ssddddss.",
-    "ssddddddss",
-    ".ssddddss.",
-    "..ssssss..",
-]
-
-PICKUP_HEALTH = [
-    "...rrr...",
-    "...rrr...",
-    "rrrrrrrrr",
-    "rrwwwwwrr",
-    "rrrrrrrrr",
-    "...rrr...",
-    "...rrr...",
-]
-
-PICKUP_MISSILE = [
-    "osssoooosso",
-    "osyyyyyyyso",
-    "osysssssyso",
-    "oyyssssssyo",
-    "osysssssyso",
-    "osyyyyyyyso",
-    "osssoooosso",
-]
-
-# The name is the PNG filename. Add a key here and the exporter will
-# write assets/sprites/<name>.png.
-GRIDS: dict[str, list[str]] = {
-    "player": PLAYER,
-    "enemy_jet": ENEMY_JET,
-    "tank": TANK,
-    "radar": RADAR,
-    "bullet_player": BULLET_PLAYER,
-    "bullet_enemy": BULLET_ENEMY,
-    "missile": MISSILE,
-    "flame_0": FLAME_0,
-    "flame_1": FLAME_1,
-    "flame_2": FLAME_2,
-    "explosion_0": EXPLOSION_0,
-    "explosion_1": EXPLOSION_1,
-    "explosion_2": EXPLOSION_2,
-    "explosion_3": EXPLOSION_3,
-    "explosion_4": EXPLOSION_4,
-    "cloud_0": CLOUD_0,
-    "cloud_1": CLOUD_1,
-    "cloud_2": CLOUD_2,
-    "tree": TREE,
-    "bush": BUSH,
-    "rock": ROCK,
-    "pickup_health": PICKUP_HEALTH,
-    "pickup_missile": PICKUP_MISSILE,
-}
+WARM = (255, 168, 88)
+COOL = (186, 214, 232)
+INK = (10, 14, 22)
+CANOPY = [(8, 28, 48), (20, 72, 108), (42, 132, 174), (110, 198, 224), (214, 244, 255)]
+AMBER = [(58, 26, 8), (128, 64, 14), (196, 118, 28), (236, 176, 64), (255, 228, 170)]
+GRASS = [(22, 58, 40), (36, 86, 52), (58, 120, 68), (96, 156, 86), (168, 196, 120)]
+SOIL = [(48, 36, 26), (86, 62, 40), (128, 96, 62), (176, 142, 96)]
 
 
-def validate() -> None:
-    """Raise ValueError if a picture is ragged or uses an unknown color."""
-    problems: list[str] = []
-    for name, rows in GRIDS.items():
-        if not rows:
-            problems.append(f"Sprite {name!r} is empty")
+def build_sprites() -> dict[str, pygame.Surface]:
+    """Every default picture, keyed by the PNG filename."""
+    sprites = {
+        "player": _jet(enemy=False),
+        "enemy_jet": _jet(enemy=True),
+        "tank": _tank(),
+        "radar": _radar(),
+        "missile": _missile(),
+        "bullet_player": _bolt((255, 244, 210), (255, 196, 64), (255, 112, 40)),
+        "bullet_enemy": _bolt((255, 186, 170), (220, 64, 58), (120, 24, 32)),
+        "flame_0": _flame(10),
+        "flame_1": _flame(14),
+        "flame_2": _flame(18),
+        "pickup_health": _pickup("health"),
+        "pickup_missile": _pickup("missile"),
+        "tree": _tree(),
+        "bush": _bush(),
+        "rock": _rock(),
+        "cloud_0": _cloud(72, 26, 1),
+        "cloud_1": _cloud(40, 16, 2),
+        "cloud_2": _cloud(96, 30, 3),
+    }
+    for index in range(5):
+        sprites[f"explosion_{index}"] = _explosion(index)
+    # Remember where the nose and engine ended up after cropping.
+    _measure_anchors(sprites["player"], "player", facing=1)
+    _measure_anchors(sprites["enemy_jet"], "enemy_jet", facing=-1)
+    return sprites
+
+
+def _measure_anchors(surface: pygame.Surface, name: str, facing: int) -> None:
+    """Find the nose and the engine from the painted pixels, so they track the art."""
+    w, h = surface.get_size()
+    filled = []
+    for y in range(h):
+        for x in range(w):
+            if surface.get_at((x, y)).a > 20:
+                filled.append((x, y))
+    if not filled:
+        return
+    mid = [p for p in filled if h * 0.35 < p[1] < h * 0.7]
+    band = mid or filled
+    if facing > 0:
+        nose = max(band, key=lambda p: p[0])
+        engine = min(band, key=lambda p: p[0])
+        ANCHORS[name]["nose"] = nose
+        ANCHORS[name]["engine"] = engine
+    else:
+        engine = max(band, key=lambda p: p[0])
+        ANCHORS[name]["engine"] = (engine[0] + 1, engine[1])
+
+
+# --- pixel helpers ---------------------------------------------------------
+
+def _blank(w: int, h: int) -> list[list[tuple[int, int, int, int] | None]]:
+    return [[None for _ in range(w)] for _ in range(h)]
+
+
+def _mask(w: int, h: int) -> list[list[bool]]:
+    return [[False] * w for _ in range(h)]
+
+
+def _inside(mask: list[list[bool]], x: int, y: int) -> bool:
+    return 0 <= y < len(mask) and 0 <= x < len(mask[0]) and mask[y][x]
+
+
+def _fill_ellipse(mask: list[list[bool]], cx: float, cy: float, rx: float, ry: float) -> None:
+    h, w = len(mask), len(mask[0])
+    for y in range(h):
+        for x in range(w):
+            if rx > 0 and ry > 0 and ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1:
+                mask[y][x] = True
+
+
+def _fill_poly(mask: list[list[bool]], pts: list[tuple[float, float]]) -> None:
+    h, w = len(mask), len(mask[0])
+    ys = [p[1] for p in pts]
+    y_start = max(0, int(min(ys)))
+    y_end = min(h - 1, int(max(ys)))
+    for y in range(y_start, y_end + 1):
+        xs: list[float] = []
+        for i in range(len(pts)):
+            x1, y1 = pts[i]
+            x2, y2 = pts[(i + 1) % len(pts)]
+            if ((y1 <= y < y2) or (y2 <= y < y1)) and y2 != y1:
+                t = (y - y1) / (y2 - y1)
+                xs.append(x1 + t * (x2 - x1))
+        xs.sort()
+        for i in range(0, len(xs) - 1, 2):
+            for x in range(round(xs[i]), round(xs[i + 1]) + 1):
+                if 0 <= x < w:
+                    mask[y][x] = True
+
+
+def _mix(a: tuple[int, ...], b: tuple[int, ...], t: float) -> tuple[int, int, int]:
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def _edge(mask: list[list[bool]], x: int, y: int) -> bool:
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        if not _inside(mask, x + dx, y + dy):
+            return True
+    return False
+
+
+def _shade(mask: list[list[bool]], ramp: list[tuple[int, int, int]], rim: tuple[int, int, int]) -> list[list]:
+    """Light from the upper right, with a colored rim on the lit edge."""
+    h, w = len(mask), len(mask[0])
+    img = _blank(w, h)
+    for x in range(w):
+        column = [y for y in range(h) if mask[y][x]]
+        if not column:
             continue
-        width = len(rows[0])
-        for index, row in enumerate(rows):
-            if len(row) != width:
-                problems.append(
-                    f"Sprite {name!r} row {index} is {len(row)} pixels, expected {width}: {row!r}"
-                )
-            for char in row:
-                if char not in PALETTE:
-                    problems.append(f"Sprite {name!r} row {index} uses unknown color {char!r}")
-    if problems:
-        raise ValueError("Sprite grids need a fix:\n" + "\n".join(problems))
+        top, bot = column[0], column[-1]
+        for y in column:
+            t = 0 if bot == top else (y - top) / (bot - top)
+            light = (1 - t) * 0.78 + 0.1
+            if x > w * 0.62:
+                light += 0.07
+            sun = y <= top + 1 or (_edge(mask, x, y) and not _inside(mask, x + 1, y - 1))
+            if sun:
+                light += 0.2
+            light = max(0.0, min(1.0, light))
+            idx = round(light * (len(ramp) - 1))
+            color = ramp[idx]
+            if _edge(mask, x, y):
+                color = _mix(color, rim, 0.72) if sun else _mix(INK, ramp[1], 0.4)
+            img[y][x] = (*color, 255)
+    return img
 
 
-validate()
+def _paint_glass(img, mask, cx: float, cy: float, rx: float, ry: float, ramp: list[tuple[int, int, int]]) -> None:
+    h, w = len(img), len(img[0])
+    for y in range(h):
+        for x in range(w):
+            if not mask[y][x]:
+                continue
+            dx = (x - cx) / rx
+            dy = (y - cy) / ry
+            if dx * dx + dy * dy > 1:
+                continue
+            light = max(0.0, min(1.0, 0.15 + (1 - (dy + 1) / 2) * 0.7 + max(0, dx) * 0.25))
+            idx = round(light * (len(ramp) - 1))
+            img[y][x] = (*ramp[idx], 255)
+    sx, sy = int(cx + rx * 0.2), int(cy - ry * 0.35)
+    if _inside(mask, sx, sy):
+        img[sy][sx] = (248, 252, 255, 255)
+
+
+def _crop(img) -> list[list]:
+    h, w = len(img), len(img[0])
+    xs, ys = [], []
+    for y in range(h):
+        for x in range(w):
+            if img[y][x] is not None:
+                xs.append(x)
+                ys.append(y)
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    return [row[x0 : x1 + 1] for row in img[y0 : y1 + 1]]
+
+
+def _surface(img) -> pygame.Surface:
+    h, w = len(img), len(img[0])
+    surface = pygame.Surface((w, h), pygame.SRCALPHA)
+    surface.fill((0, 0, 0, 0))
+    for y in range(h):
+        for x in range(w):
+            pixel = img[y][x]
+            if pixel is not None:
+                surface.set_at((x, y), pixel)
+    return surface
+
+
+def _flip_mask(mask: list[list[bool]]) -> list[list[bool]]:
+    return [row[::-1] for row in mask]
+
+
+# --- sprites ---------------------------------------------------------------
+
+def _jet_mask(enemy: bool) -> list[list[bool]]:
+    w, h = 72, 32
+    mask = _mask(w, h)
+    # Nose points right. The tail fin is the tall triangle at the back.
+    _fill_poly(mask, [
+        (12, 15), (22, 12), (36, 11), (52, 12), (64, 15),
+        (52, 19), (36, 21), (20, 20), (12, 17),
+    ])
+    _fill_poly(mask, [(10, 16), (16, 4), (22, 5), (24, 14), (14, 16)])
+    _fill_poly(mask, [(8, 14), (16, 13), (16, 18), (8, 18)])
+    _fill_poly(mask, [(24, 18), (48, 19), (38, 28), (20, 26), (18, 19)])
+    _fill_ellipse(mask, 50, 12, 8, 4.2)
+    if enemy:
+        mask = _flip_mask(mask)
+    return mask
+
+
+def _jet(enemy: bool) -> pygame.Surface:
+    mask = _jet_mask(enemy)
+    ramp = RED if enemy else STEEL
+    rim = COOL if enemy else WARM
+    img = _shade(mask, ramp, rim)
+    cx = (72 - 1 - 50) if enemy else 50
+    _paint_glass(img, mask, cx, 12, 8, 4.2, AMBER if enemy else CANOPY)
+    # A dark nozzle so the flame has a place to sit.
+    nozzle_x = 66 if enemy else 9
+    for dy in range(-1, 2):
+        y = 16 + dy
+        if _inside(mask, nozzle_x, y):
+            img[y][nozzle_x] = (14, 16, 22, 255)
+    # One thin panel line, so the body isn't a single smooth blob.
+    for x in range(20, 52):
+        xx = (71 - x) if enemy else x
+        if _inside(mask, xx, 16):
+            img[16][xx] = (*_mix(img[16][xx][:3], INK, 0.4), 255)
+    return _surface(_crop(img))
+
+
+def _tank() -> pygame.Surface:
+    w, h = 46, 24
+    mask = _mask(w, h)
+    _fill_poly(mask, [(4, 12), (40, 12), (42, 16), (40, 19), (4, 19), (2, 16)])
+    _fill_ellipse(mask, 24, 11, 8, 5)
+    _fill_poly(mask, [(2, 10), (16, 9), (16, 12), (2, 12)])  # barrel, points left
+    _fill_poly(mask, [(3, 18), (42, 18), (42, 22), (3, 22)])
+    img = _shade(mask, STEEL, WARM)
+    # Red turret band so a tank isn't just a gray rock.
+    for y in range(8, 14):
+        for x in range(18, 30):
+            if _inside(mask, x, y) and img[y][x]:
+                img[y][x] = (*_mix(img[y][x][:3], RED[3], 0.55), 255)
+    for x in range(6, 40, 7):
+        if _inside(mask, x, 20):
+            img[20][x] = (28, 32, 40, 255)
+            if _inside(mask, x + 1, 20):
+                img[20][x + 1] = (160, 170, 180, 255)
+    return _surface(_crop(img))
+
+
+def _radar() -> pygame.Surface:
+    w, h = 28, 34
+    mask = _mask(w, h)
+    _fill_ellipse(mask, 14, 10, 10, 6)
+    _fill_poly(mask, [(12, 14), (16, 14), (16, 26), (12, 26)])
+    _fill_poly(mask, [(6, 26), (22, 26), (24, 32), (4, 32)])
+    img = _shade(mask, STEEL, COOL)
+    # Dish interior is darker, with a small cyan lamp.
+    _fill_ellipse_color(img, mask, 14, 11, 6, 3, (24, 44, 64, 255))
+    img[10][16] = (140, 230, 255, 255)
+    img[10][17] = (230, 250, 255, 255)
+    return _surface(_crop(img))
+
+
+def _fill_ellipse_color(img, mask, cx, cy, rx, ry, color) -> None:
+    h, w = len(img), len(img[0])
+    for y in range(h):
+        for x in range(w):
+            if mask[y][x] and ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1:
+                img[y][x] = color
+
+
+def _missile() -> pygame.Surface:
+    w, h = 22, 9
+    mask = _mask(w, h)
+    _fill_poly(mask, [(2, 3), (16, 2), (20, 4), (16, 6), (2, 5)])
+    _fill_poly(mask, [(2, 1), (6, 1), (4, 4), (1, 4)])
+    _fill_poly(mask, [(2, 7), (6, 7), (4, 4), (1, 5)])
+    img = _shade(mask, STEEL, WARM)
+    for x in range(10, 13):
+        for y in range(3, 6):
+            if _inside(mask, x, y):
+                img[y][x] = (255, 150, 48, 255)
+    img[4][19] = (255, 236, 200, 255)
+    return _surface(_crop(img))
+
+
+def _bolt(core, mid, tail) -> pygame.Surface:
+    w, h = 9, 4
+    img = _blank(w, h)
+    pixels = {
+        (7, 1): core, (8, 1): core, (8, 2): core, (7, 2): core,
+        (5, 1): mid, (6, 1): mid, (6, 2): mid, (5, 2): mid,
+        (3, 1): mid, (4, 2): mid,
+        (1, 1): tail, (2, 2): tail, (0, 2): tail,
+    }
+    for (x, y), color in pixels.items():
+        img[y][x] = (*color, 255)
+    return _surface(_crop(img))
+
+
+def _flame(length: int) -> pygame.Surface:
+    """Afterburner. The bright end is on the right, against the nozzle."""
+    h = 9
+    img = _blank(length, h)
+    cy = 4
+    for x in range(length):
+        t = x / max(1, length - 1)
+        reach = 1 + int((1 - t) * 3.2 + (0.4 if x % 3 == 0 else 0))
+        for y in range(cy - reach, cy + reach + 1):
+            if not (0 <= y < h):
+                continue
+            band = abs(y - cy) / max(1, reach)
+            if t > 0.72:
+                color = (255, 248, 230)
+            elif t > 0.45:
+                color = (255, 210, 90)
+            elif t > 0.2:
+                color = (255, 140, 40)
+            else:
+                color = (200, 70, 28)
+            if band > 0.65:
+                color = _mix(color, (120, 40, 24), 0.45)
+            img[y][x] = (*color, 255 if band < 0.85 else 180)
+    return _surface(img)
+
+
+def _explosion(frame: int) -> pygame.Surface:
+    size = 28
+    surface = pygame.Surface((size, size), pygame.SRCALPHA)
+    surface.fill((0, 0, 0, 0))
+    cx = cy = size // 2
+    # Each frame is a step of the same burst: core, fireball, ring, breakup, smoke.
+    profiles = [
+        (3, (255, 244, 210), (255, 180, 60), 0),
+        (6, (255, 220, 140), (255, 110, 40), 2),
+        (10, (255, 170, 70), (200, 50, 36), 6),
+        (12, (255, 120, 50), (90, 30, 28), 10),
+        (11, (150, 160, 170), (70, 78, 90), 14),
+    ]
+    radius, core, edge, smoke = profiles[frame]
+    rng = random.Random(10 + frame)
+    for y in range(size):
+        for x in range(size):
+            d = math.hypot(x - cx, y - cy)
+            if d > radius + 1.4:
+                continue
+            t = d / max(0.1, radius)
+            if frame < 4 and t < 0.35:
+                color = core
+                alpha = 255
+            elif t < 1:
+                color = _mix(core, edge, t)
+                alpha = 255 if t < 0.85 else 160
+            else:
+                color = edge
+                alpha = 90
+            # Break the circle so it isn't a perfect coin.
+            if rng.random() < 0.15 and t > 0.5:
+                continue
+            surface.set_at((x, y), (*color, alpha))
+    if smoke:
+        for i in range(6):
+            ang = rng.random() * math.tau
+            dist = smoke * 0.4 + rng.random() * 4
+            px = int(cx + math.cos(ang) * dist)
+            py = int(cy + math.sin(ang) * dist * 0.7)
+            if 0 <= px < size and 0 <= py < size:
+                surface.set_at((px, py), (180, 188, 196, 140))
+    return surface
+
+
+def _cloud(w: int, h: int, seed: int) -> pygame.Surface:
+    surface = pygame.Surface((w, h), pygame.SRCALPHA)
+    surface.fill((0, 0, 0, 0))
+    rng = random.Random(seed)
+    blobs = []
+    count = 4 if w < 50 else 6
+    for _ in range(count):
+        blobs.append((
+            rng.randint(w // 5, w - w // 5),
+            rng.randint(h // 3, h // 2 + 2),
+            rng.randint(w // 7, w // 4),
+            rng.randint(h // 4, h // 3),
+        ))
+    for y in range(h):
+        for x in range(w):
+            best = 0.0
+            height = 0.0
+            for cx, cy, rx, ry in blobs:
+                d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
+                if d < 1:
+                    cover = 1 - d
+                    best = max(best, cover)
+                    height = max(height, 1 - (y - (cy - ry)) / max(1, ry * 2))
+            if best <= 0:
+                continue
+            light = max(0.0, min(1.0, height))
+            color = _mix((138, 160, 184), (246, 250, 255), light)
+            alpha = int(230 * min(1.0, best * 1.6))
+            if alpha < 8:
+                continue
+            current = surface.get_at((x, y))
+            if alpha >= current.a:
+                surface.set_at((x, y), (*color, alpha))
+    return surface
+
+
+def _tree() -> pygame.Surface:
+    w, h = 22, 28
+    mask = _mask(w, h)
+    _fill_ellipse(mask, 11, 10, 9, 8)
+    _fill_poly(mask, [(9, 16), (13, 16), (13, 24), (9, 24)])
+    _fill_ellipse(mask, 11, 25, 5, 2)
+    img = _shade(mask, GRASS, (210, 220, 150))
+    for y in range(16, 25):
+        for x in range(9, 14):
+            if mask[y][x]:
+                img[y][x] = (*SOIL[1 if (x + y) % 2 else 2], 255)
+    return _surface(_crop(img))
+
+
+def _bush() -> pygame.Surface:
+    mask = _mask(16, 12)
+    _fill_ellipse(mask, 8, 6, 7, 5)
+    return _surface(_crop(_shade(mask, GRASS, (200, 214, 140))))
+
+
+def _rock() -> pygame.Surface:
+    mask = _mask(16, 12)
+    _fill_poly(mask, [(2, 8), (5, 3), (11, 2), (14, 6), (12, 10), (4, 10)])
+    return _surface(_crop(_shade(mask, SOIL, WARM)))
+
+
+def _pickup(kind: str) -> pygame.Surface:
+    w, h = 14, 12
+    mask = _mask(w, h)
+    _fill_poly(mask, [(2, 2), (11, 2), (12, 4), (11, 10), (2, 10), (1, 4)])
+    img = _shade(mask, STEEL, WARM)
+    if kind == "health":
+        for x in range(6, 8):
+            for y in range(4, 9):
+                img[y][x] = (255, 96, 88, 255)
+        for x in range(4, 10):
+            img[6][x] = (255, 96, 88, 255)
+    else:
+        img[6][3] = (255, 220, 120, 255)
+        for x in range(5, 10):
+            img[5][x] = (200, 210, 220, 255)
+            img[6][x] = (120, 132, 148, 255)
+    return _surface(_crop(img))
 
 
 if __name__ == "__main__":
-    print(f"{len(GRIDS)} sprites OK")
-    for sprite_name, sprite_rows in GRIDS.items():
-        print(f"  {sprite_name:16} {len(sprite_rows[0]):3} x {len(sprite_rows)}")
+    pygame.init()
+    pygame.display.set_mode((32, 32))
+    pictures = build_sprites()
+    print(f"{len(pictures)} sprites")
+    for sprite_name, sprite in pictures.items():
+        print(f"  {sprite_name:16} {sprite.get_width():3} x {sprite.get_height()}")
+    print("anchors", ANCHORS)

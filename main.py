@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--export-sprites",
         action="store_true",
-        help="rebuild assets/sprites/*.png from the pictures in game/sprite_art.py",
+        help="rebuild assets/sprites/*.png from the pictures drawn in game/sprite_art.py",
     )
     args = parser.parse_args(argv)
 

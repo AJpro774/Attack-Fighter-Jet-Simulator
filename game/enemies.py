@@ -19,9 +19,10 @@ import random
 import pygame
 
 from game.assets import Assets
+from game.effects import blit_glow
 from game.settings import (
+    COLORS,
     ENEMY_BULLET_DAMAGE,
-    ENEMY_ENGINE,
     INTERNAL_W,
     JET_BULLET_SPEED,
     JET_COOLDOWN,
@@ -31,6 +32,7 @@ from game.settings import (
     MIN_GAP,
     START_GAP,
 )
+from game.sprite_art import ANCHORS
 from game.weapons import Bullet
 
 GROUND_KINDS: dict[str, dict[str, float | int | str]] = {
@@ -78,7 +80,7 @@ class EnemyJet:
         return self.world_x - camera
 
     def screen_rect(self, camera: float) -> pygame.Rect:
-        pad = 1
+        pad = max(3, self.w // 10)
         return pygame.Rect(
             int(self.screen_x(camera)) + pad,
             int(self.y) + pad,
@@ -150,8 +152,10 @@ class EnemyJet:
         screen_x = int(self.screen_x(camera))
         tick = int(self.anim / 4) % 2
         flame = assets.flipped("flame_0" if tick == 0 else "flame_1")
-        flame_x = screen_x + ENEMY_ENGINE[0]
-        flame_y = int(self.y + ENEMY_ENGINE[1] - flame.get_height() / 2)
+        ex, ey = ANCHORS["enemy_jet"]["engine"]
+        flame_x = screen_x + ex
+        flame_y = int(self.y + ey - flame.get_height() / 2)
+        blit_glow(surface, (flame_x + 4, flame_y + flame.get_height() // 2), 7, COLORS["red"])
         surface.blit(flame, (flame_x, flame_y))
         body = assets.flash_of(self.sprite) if self.flash > 0 else assets.get(self.sprite)
         surface.blit(body, (screen_x, int(self.y)))
@@ -257,12 +261,12 @@ class Spawner:
         # A few targets are already ahead so the first seconds aren't empty.
         # `world` is a World. It isn't annotated here because that class
         # imports this file, and two files can't import each other cleanly.
-        world.spawn_jet(world_x=250, y=44)
-        world.spawn_jet(world_x=325, y=82)
-        world.spawn_ground(world_x=290, kind="tank")
-        world.spawn_ground(world_x=390, kind="radar")
+        world.spawn_jet(world_x=375, y=66)
+        world.spawn_jet(world_x=488, y=124)
+        world.spawn_ground(world_x=435, kind="tank")
+        world.spawn_ground(world_x=585, kind="radar")
         # The next wave starts soon, so the sky doesn't go empty after this group.
-        self.next_at = 300.0
+        self.next_at = 450.0
 
     def update(self, world) -> None:
         camera = world.camera

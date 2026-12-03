@@ -17,13 +17,13 @@ SPRITE_DIR = ROOT / "assets" / "sprites"
 HIGHSCORE_PATH = ROOT / "highscore.txt"
 
 GAME_TITLE = "Attack Wing"
-GAME_VERSION = "0.1.0"
+GAME_VERSION = "0.2.0"
 
-# The picture is drawn at this tiny size, then stretched to the window
-# so each game pixel stays a sharp square. See game.py.
-INTERNAL_W = 320
-INTERNAL_H = 180
-WINDOW_SCALE = 4
+# Drawn small, then stretched with nearest-neighbor so pixels stay square.
+# 480x270 is enough room for shaded sprites (see game.py).
+INTERNAL_W = 480
+INTERNAL_H = 270
+WINDOW_SCALE = 3
 FPS = 60
 
 # Hitboxes are drawn in red/green when this is on.
@@ -31,23 +31,24 @@ FPS = 60
 # macOS/Linux: ATTACK_WING_DEBUG=1 python main.py
 DEBUG = os.environ.get("ATTACK_WING_DEBUG") == "1"
 
-# Vertical layout of the low-res screen.
-HUD_H = 14
-GROUND_Y = 152
-TOP_Y = HUD_H + 1
+# Vertical layout. Speeds are 1.5x the old 320-wide values so a trip
+# across the screen still takes the same time.
+HUD_H = 22
+GROUND_Y = 228
+TOP_Y = HUD_H + 4
 
 # How the jet flies. Higher speed scrolls the world faster.
-MIN_SPEED = 0.65
-CRUISE_SPEED = 1.30
-MAX_SPEED = 2.75
-ACCEL = 0.028
-BRAKE = 0.050
+MIN_SPEED = 0.98
+CRUISE_SPEED = 1.95
+MAX_SPEED = 4.15
+ACCEL = 0.042
+BRAKE = 0.075
 COAST = 0.020
-CLIMB_SPEED = 1.45
+CLIMB_SPEED = 2.18
 
 # Where the jet sits on screen. It eases toward the right as you speed up.
-PLAYER_X_MIN = 26
-PLAYER_X_MAX = 108
+PLAYER_X_MIN = 40
+PLAYER_X_MAX = 168
 
 MAX_HEALTH = 8
 INVULN_FRAMES = 75
@@ -58,13 +59,13 @@ HEALTH_PICKUP = 3
 
 GUN_COOLDOWN = 6
 GUN_DAMAGE = 1
-BULLET_SPEED = 6.0
+BULLET_SPEED = 9.0
 
 MISSILE_COOLDOWN = 18
 MISSILE_DAMAGE = 6
-MISSILE_VX = 3.6
-MISSILE_TURN = 0.22
-MISSILE_MAX_VY = 2.4
+MISSILE_VX = 5.4
+MISSILE_TURN = 0.33
+MISSILE_MAX_VY = 3.6
 MISSILE_LIFE = 110
 
 ENEMY_BULLET_DAMAGE = 1
@@ -76,43 +77,36 @@ GRACE_FRAMES = 90
 JET_HP = 3
 JET_POINTS = 100
 JET_COOLDOWN = 115
-JET_BULLET_SPEED = 2.05
-JET_SPREAD = 0.18
+JET_BULLET_SPEED = 3.1
+JET_SPREAD = 0.27
 
 # Distance (in world pixels) between waves. It shrinks a little over time.
-START_GAP = 250
-MIN_GAP = 110
+START_GAP = 375
+MIN_GAP = 165
 
-HINT_FRAMES = 260
+HINT_FRAMES = 90
 DEATH_FRAMES = 55
 
-# Pixel offsets on the jet pictures. If you redraw a PNG at a new size,
-# update these so flames and bullets still come from the right spot.
-# Nose: where cannon shots start, measured from the sprite's top-left.
-# Engine: where the flame attaches. The player's flame is drawn to the
-# left of this point; a drone's flame is drawn to the right (they face left).
-PLAYER_NOSE = (32, 7)
-PLAYER_ENGINE = (0, 8)
-ENEMY_ENGINE = (34, 8)
-
-# A small, fixed set of colors. Sprites, the sky, and the HUD all share it.
-# Changing one entry here changes the HUD immediately. Sprite PNGs keep
-# their old colors until you run:  python main.py --export-sprites
+# HUD and sky colors. Sprite ramps live next to the art in sprite_art.py.
+# Nose and engine points are measured there too (ANCHORS), after the
+# picture is cropped, so they stay lined up with the pixels.
 COLORS = {
-    "outline": (22, 30, 42),
-    "dark": (38, 52, 68),
-    "steel": (96, 122, 146),
-    "highlight": (214, 226, 234),
-    "white": (244, 248, 252),
-    "sky": (126, 196, 224),
-    "sky_deep": (36, 92, 140),
-    "sky_top": (24, 64, 112),
-    "horizon": (236, 214, 170),
-    "orange": (242, 152, 48),
-    "yellow": (255, 220, 96),
-    "red": (214, 72, 64),
-    "green": (106, 170, 84),
-    "green_dark": (48, 108, 58),
-    "sand": (214, 176, 112),
-    "cloud": (168, 198, 214),
+    "ink": (10, 14, 22),
+    "outline": (16, 22, 34),
+    "dark": (24, 32, 48),
+    "steel": (96, 118, 146),
+    "highlight": (186, 204, 220),
+    "white": (236, 242, 248),
+    "sky_top": (14, 20, 46),
+    "sky_deep": (36, 72, 128),
+    "sky": (92, 150, 196),
+    "horizon": (255, 206, 156),
+    "sun": (255, 236, 200),
+    "orange": (255, 150, 64),
+    "yellow": (255, 214, 120),
+    "red": (220, 72, 64),
+    "green": (72, 168, 96),
+    "green_dark": (28, 72, 48),
+    "sand": (210, 170, 120),
+    "cloud": (168, 188, 208),
 }

@@ -1,8 +1,8 @@
-"""Load pictures from PNG files, or build them from the pixel grids.
+"""Load pictures from PNG files, or draw the built-in ones.
 
-PNG files in assets/sprites/ win over the grids. That way you can repaint
-a jet in a pixel editor without touching Python. If a PNG is missing, the
-game rebuilds that picture from game/sprite_art.py so it still runs.
+PNG files in assets/sprites/ win. Repaint a jet in a pixel editor and the
+game uses your file. If a PNG is missing, the picture is rebuilt from
+game/sprite_art.py so the game still runs.
 """
 
 from __future__ import annotations
@@ -10,34 +10,18 @@ from __future__ import annotations
 import pygame
 
 from game.settings import SPRITE_DIR
-from game.sprite_art import GRIDS, PALETTE
-
-
-def surface_from_grid(rows: list[str]) -> pygame.Surface:
-    """Turn a text picture into a pygame image with real transparency."""
-    height = len(rows)
-    width = len(rows[0])
-    # SRCALPHA lets "." stay see-through instead of becoming a black box.
-    surface = pygame.Surface((width, height), pygame.SRCALPHA)
-    surface.fill((0, 0, 0, 0))
-    for y, row in enumerate(rows):
-        for x, char in enumerate(row):
-            color = PALETTE[char]
-            if color is None:
-                continue
-            surface.set_at((x, y), (*color, 255))
-    return surface
+from game.sprite_art import build_sprites
 
 
 def export_all() -> None:
-    """Overwrite assets/sprites/*.png using the grids in sprite_art.py."""
+    """Overwrite assets/sprites/*.png from the pictures in sprite_art.py."""
     SPRITE_DIR.mkdir(parents=True, exist_ok=True)
-    for name, rows in GRIDS.items():
-        path = SPRITE_DIR / f"{name}.png"
-        pygame.image.save(surface_from_grid(rows), str(path))
-    print(f"Wrote {len(GRIDS)} sprites into {SPRITE_DIR}")
-    print("This replaces PNG files. If you had edited one by hand, export again only")
-    print("after copying your edit back into the grid, or it will be overwritten.")
+    pictures = build_sprites()
+    for name, surface in pictures.items():
+        pygame.image.save(surface, str(SPRITE_DIR / f"{name}.png"))
+    print(f"Wrote {len(pictures)} sprites into {SPRITE_DIR}")
+    print("This replaces PNG files. If you painted one by hand, export again only")
+    print("when you want the built-in art back.")
 
 
 class Assets:
@@ -46,9 +30,10 @@ class Assets:
     def __init__(self) -> None:
         self.images: dict[str, pygame.Surface] = {}
         self._flash: dict[str, pygame.Surface] = {}
-        for name, rows in GRIDS.items():
-            self.images[name] = self._load(name, rows)
-        # A PNG dropped into the folder (with no grid yet) is still loadable.
+        painted = build_sprites()
+        for name, surface in painted.items():
+            self.images[name] = self._load(name, surface)
+        # A PNG dropped into the folder (with no built-in picture) is still loadable.
         if SPRITE_DIR.exists():
             for path in sorted(SPRITE_DIR.glob("*.png")):
                 if path.stem in self.images:
@@ -58,7 +43,7 @@ class Assets:
                 except pygame.error as exc:
                     print(f"Skipping {path.name} ({exc}).")
 
-    def _load(self, name: str, rows: list[str]) -> pygame.Surface:
+    def _load(self, name: str, fallback: pygame.Surface) -> pygame.Surface:
         path = SPRITE_DIR / f"{name}.png"
         if path.exists():
             try:
@@ -66,15 +51,15 @@ class Assets:
                 # already exist, which is why Game opens it before Assets.
                 return pygame.image.load(str(path)).convert_alpha()
             except pygame.error as exc:
-                print(f"Could not read {path.name} ({exc}). Using the pixel grid.")
-        return surface_from_grid(rows).convert_alpha()
+                print(f"Could not read {path.name} ({exc}). Using the built-in art.")
+        return fallback.convert_alpha()
 
     def get(self, name: str) -> pygame.Surface:
         try:
             return self.images[name]
         except KeyError as exc:
             raise KeyError(
-                f"No sprite named {name!r}. Add it to game/sprite_art.py "
+                f"No sprite named {name!r}. Add it in game/sprite_art.py "
                 f"or drop in assets/sprites/{name}.png."
             ) from exc
 

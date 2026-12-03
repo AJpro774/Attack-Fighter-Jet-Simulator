@@ -7,7 +7,7 @@ playing   -> fly until your health runs out
 paused    -> Enter resumes, R retries, Esc returns to the title
 game over -> Enter retries, Esc returns to the title
 
-Drawing happens on a 320x180 surface. The last step of draw() stretches
+Drawing happens on a 480x270 surface. The last step of draw() stretches
 that surface to the window with nearest-neighbor scaling, which keeps
 every pixel a sharp square.
 """
@@ -159,7 +159,7 @@ class Game:
                 if self.state == PLAYING:
                     latest_playing = picture
                     interest = self._interest()
-                    if frame >= 270 and interest >= best_interest:
+                    if frame >= 100 and interest >= best_interest:
                         best_interest = interest
                         best_image = picture
                 pygame.event.pump()
@@ -329,11 +329,14 @@ class Game:
     def _interest(self) -> int:
         if self.world is None:
             return 0
+        from game.enemies import EnemyJet
+
         visible = 0
         for enemy in self.world.enemies:
             sx = enemy.screen_x(self.world.camera)
             if -8 < sx < INTERNAL_W:
-                visible += 1
+                # Prefer a frame that actually shows a drone, not only a tank.
+                visible += 3 if isinstance(enemy, EnemyJet) else 1
         # An empty sky is a dull screenshot, even if a spark is still on screen.
         if visible <= 0:
             return 0

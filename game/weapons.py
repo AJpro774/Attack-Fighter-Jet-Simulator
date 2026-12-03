@@ -77,9 +77,9 @@ class Missile:
         target = self.target
         if target is not None and target.alive:
             dy = (target.y + target.h / 2) - (self.y + self.h / 2)
-            if dy > 2:
+            if dy > 3:
                 self.vy = min(MISSILE_MAX_VY, self.vy + MISSILE_TURN * dt)
-            elif dy < -2:
+            elif dy < -3:
                 self.vy = max(-MISSILE_MAX_VY, self.vy - MISSILE_TURN * dt)
         else:
             self.vy *= 0.94

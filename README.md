@@ -34,9 +34,9 @@ Drones and some ground targets shoot back slowly. Fly out of the way. Missiles s
 
 ## How the picture stays sharp
 
-The game draws into a tiny 320×180 surface, then stretches it to the window with nearest-neighbor scaling. Each game pixel becomes a solid square instead of a blur. That stretch lives in `game/game.py` (`pygame.transform.scale`, not `smoothscale`).
+The game draws into a 480×270 surface, then stretches it to the window with nearest-neighbor scaling. Each game pixel becomes a solid square instead of a blur. That stretch lives in `game/game.py` (`pygame.transform.scale`, not `smoothscale`).
 
-The default window is 1280×720 (each game pixel × 4). If that is bigger than the screen, the game picks a smaller scale. Force one with `ATTACK_WING_SCALE` (for example `3`) or change `WINDOW_SCALE` in `game/settings.py`.
+The default scale is 3, which makes a 1440×810 window. If that is bigger than the screen, the game picks a smaller scale. Force one with `ATTACK_WING_SCALE` (for example `2`) or change `WINDOW_SCALE` in `game/settings.py`.
 
 ## Project layout
 
@@ -47,8 +47,8 @@ assets/sprites/         PNG pictures the game loads
 assets/preview.png      the screenshot above
 game/
   settings.py           speeds, health, colors, layout
-  sprite_art.py         the same pictures, drawn as text grids
-  assets.py             loads a PNG, or builds it from the grid
+  sprite_art.py         the built-in pictures (shaded pixel art)
+  assets.py             loads a PNG, or rebuilds it from sprite_art.py
   pixelfont.py          the 5×7 letters used on the HUD
   player.py             your jet
   enemies.py            drones, tanks, radars, and the spawner
@@ -68,25 +68,25 @@ game/
 
 ## Editing the sprites
 
-Pictures use one small palette, listed as `COLORS` in `game/settings.py`. The text grids in `game/sprite_art.py` use a single letter per pixel (`.` is empty). The legend is at the top of that file.
+The built-in jets, clouds, and explosions are drawn in `game/sprite_art.py` and saved as PNG files in `assets/sprites/`. Each shape is a polygon or ellipse, then shaded with a short color ramp and a bright rim. Change a ramp (for example `STEEL` or `RED`) to recolor a metal, or change a polygon if you want a new silhouette.
 
 Two ways to change a picture:
 
-1. **Edit the grid, then export.** Change `game/sprite_art.py` and run:
+1. **Edit the drawing code, then export.**
 
    ```bash
    python main.py --export-sprites
    ```
 
-   That rewrites the PNG files in `assets/sprites/`. Check the grids without opening the game with `python -m game.sprite_art`.
+   That rewrites the PNG files. `python -m game.sprite_art` lists every picture and its size without opening the game.
 
-2. **Paint the PNG.** Open `assets/sprites/player.png` (and the others) in a pixel editor such as [Piskel](https://www.piskelapp.com/), LibreSprite, or Aseprite. Keep the background transparent. If a PNG file exists, the game uses it and ignores the grid.
+2. **Paint the PNG.** Open `assets/sprites/player.png` (and the others) in [Piskel](https://www.piskelapp.com/), LibreSprite, or Aseprite. Keep the background transparent. If a PNG exists, the game uses it and ignores the drawing code.
 
-Exporting overwrites PNGs from the grids. If you painted a PNG by hand, copy that art back into the grid before you export, or your painting will be replaced.
+Exporting overwrites the PNGs. If you painted one by hand, don't export until you want the built-in art back.
 
-The cannon, the flame, and a drone's flame are attached with `PLAYER_NOSE`, `PLAYER_ENGINE`, and `ENEMY_ENGINE` in `game/settings.py`. If you resize the jet, update those offsets so shots and flames still come from the right spot.
+The cannon and the flames attach using `ANCHORS` at the top of `game/sprite_art.py`. Those points are measured from the painted pixels. If you replace `player.png` with a different size, update `ANCHORS` so shots and flames still come from the right spot.
 
-Changing a color in `COLORS` updates the HUD right away. Sprite PNGs keep their old colors until you export again.
+HUD colors are `COLORS` in `game/settings.py`. They update the next time you run the game. Sprite colors live in the ramps in `sprite_art.py` and show up after you export.
 
 To see hitboxes while you play, set `ATTACK_WING_DEBUG` to `1` before launching.
 

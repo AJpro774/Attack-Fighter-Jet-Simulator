@@ -11,6 +11,7 @@ from __future__ import annotations
 import pygame
 
 from game.assets import Assets
+from game.effects import blit_glow
 from game.settings import (
     ACCEL,
     BRAKE,
@@ -26,21 +27,20 @@ from game.settings import (
     MAX_SPEED,
     MIN_SPEED,
     MISSILE_COOLDOWN,
-    PLAYER_ENGINE,
-    PLAYER_NOSE,
     PLAYER_X_MAX,
     PLAYER_X_MIN,
     START_MISSILES,
     TOP_Y,
 )
+from game.sprite_art import ANCHORS
 
 
 class Player:
     def __init__(self, width: int, height: int) -> None:
         self.width = width
         self.height = height
-        self.x = 42.0
-        self.y = 70.0
+        self.x = 64.0
+        self.y = 108.0
         self.speed = CRUISE_SPEED
         self.health = MAX_HEALTH
         self.missiles = START_MISSILES
@@ -71,7 +71,7 @@ class Player:
         throttle = (self.speed - MIN_SPEED) / span
         target_x = PLAYER_X_MIN + throttle * (PLAYER_X_MAX - PLAYER_X_MIN)
         self.x += (target_x - self.x) * min(1.0, 0.10 * dt)
-        self.y = max(TOP_Y, min(GROUND_Y - self.height - 2, self.y))
+        self.y = max(TOP_Y, min(GROUND_Y - self.height - 4, self.y))
 
         self.anim += dt
         self.invuln = max(0.0, self.invuln - dt)
@@ -127,14 +127,23 @@ class Player:
         return (self.x + self.width / 2, self.y + self.height / 2)
 
     def nose(self) -> tuple[float, float]:
-        return (self.x + PLAYER_NOSE[0], self.y + PLAYER_NOSE[1])
+        ox, oy = ANCHORS["player"]["nose"]
+        return (self.x + ox, self.y + oy)
 
     def engine(self) -> tuple[float, float]:
-        return (self.x + PLAYER_ENGINE[0], self.y + PLAYER_ENGINE[1])
+        ox, oy = ANCHORS["player"]["engine"]
+        return (self.x + ox, self.y + oy)
 
     def hitbox(self) -> pygame.Rect:
         # A little smaller than the picture, so grazing a wingtip can still miss.
-        return pygame.Rect(int(self.x) + 3, int(self.y) + 1, max(1, self.width - 8), max(1, self.height - 2))
+        inset_x = max(4, self.width // 7)
+        inset_y = max(3, self.height // 6)
+        return pygame.Rect(
+            int(self.x) + inset_x,
+            int(self.y) + inset_y,
+            max(1, self.width - inset_x * 2),
+            max(1, self.height - inset_y * 2),
+        )
 
     def draw(self, surface: pygame.Surface, assets: Assets) -> None:
         if self.exploding:
@@ -144,13 +153,18 @@ class Player:
             return
         flame = assets.get(self._flame_name())
         body = assets.flash_of("player") if self.flash > 0 else assets.get("player")
-        flame_x = int(self.x + PLAYER_ENGINE[0] - flame.get_width())
-        flame_y = int(self.y + PLAYER_ENGINE[1] - flame.get_height() // 2)
+        ex, ey = self.engine()
+        # Soft glow behind the flame, then the flame itself, then the jet.
+        flicker = 11 if int(self.anim) % 2 == 0 else 8
+        blit_glow(surface, (ex - 4, ey), flicker, COLORS["orange"])
+        flame_x = int(ex - flame.get_width())
+        flame_y = int(ey - flame.get_height() / 2)
         surface.blit(flame, (flame_x, flame_y))
         surface.blit(body, (int(self.x), int(self.y)))
         if self.muzzle > 0:
             nose_x, nose_y = self.nose()
-            surface.fill(COLORS["yellow"], (int(nose_x), int(nose_y) - 1, 3, 2))
+            blit_glow(surface, (nose_x + 4, nose_y), 7, COLORS["yellow"])
+            surface.fill(COLORS["white"], (int(nose_x), int(nose_y) - 1, 4, 2))
 
     def _flame_name(self) -> str:
         tick = int(self.anim / 4) % 2

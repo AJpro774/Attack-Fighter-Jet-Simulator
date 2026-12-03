@@ -15,7 +15,7 @@ from game.assets import Assets
 from game.audio import Audio
 from game.background import Background
 from game.controls import Controls
-from game.effects import Explosion, FloatText, Pickup, Puff, Spark
+from game.effects import Debris, Explosion, FloatText, Pickup, Puff, Smoke, Spark
 from game.enemies import GROUND_KINDS, EnemyJet, GroundTarget, Spawner
 from game.player import Player
 from game.settings import (
@@ -65,6 +65,8 @@ class World:
         self.explosions: list[Explosion] = []
         self.sparks: list[Spark] = []
         self.puffs: list[Puff] = []
+        self.smoke: list[Smoke] = []
+        self.debris: list[Debris] = []
         self.floaters: list[FloatText] = []
         self.pickups: list[Pickup] = []
         self.spawner = Spawner()
@@ -103,7 +105,7 @@ class World:
         if world_x is None:
             world_x = self.camera + INTERNAL_W + self.rng.randint(16, 90)
         if y is None:
-            y = self.rng.randint(TOP_Y + 2, GROUND_Y - image.get_height() - 28)
+            y = self.rng.randint(TOP_Y + 4, GROUND_Y - image.get_height() - 36)
         vx = -self.rng.uniform(0.25, 0.55)
         self.enemies.append(EnemyJet(world_x, y, vx, image, self.rng))
         self.spawned += 1
@@ -122,6 +124,8 @@ class World:
         self.background.draw(self.canvas, self.camera)
         self._draw_scenery()
         for puff in self.puffs:
+            puff.draw(self.canvas, self.camera)
+        for puff in self.smoke:
             puff.draw(self.canvas, self.camera)
         for enemy in self.enemies:
             if isinstance(enemy, GroundTarget):
@@ -142,6 +146,8 @@ class World:
             explosion.draw(self.canvas, self.camera)
         for spark in self.sparks:
             spark.draw(self.canvas, self.camera)
+        for chunk in self.debris:
+            chunk.draw(self.canvas, self.camera)
         for floater in self.floaters:
             floater.draw(self.canvas, self.camera)
         if DEBUG:
@@ -174,6 +180,8 @@ class World:
             bullet.update(dt)
         for missile in self.missiles:
             missile.update(dt)
+            if missile.alive and int(self.age) % 2 == 0:
+                self.smoke.append(Smoke(self.camera + missile.x, missile.y + missile.h / 2))
         self._collide()
         for missile in self.missiles:
             if missile.alive and missile.hit_ground:
@@ -253,7 +261,7 @@ class World:
                 continue
             sy = enemy.y + enemy.h / 2
             dy = abs(sy - py)
-            if dy > 86:
+            if dy > 130:
                 continue
             score = (sx - px) + dy * 1.4
             if best_score is None or score < best_score:
@@ -384,22 +392,38 @@ class World:
 
     def _boom(self, world_x: float, y: float, scale: int, frame_time: float) -> None:
         self.explosions.append(Explosion(world_x, y, self.assets, scale=scale, frame_time=frame_time))
-        self._sparks(world_x, y, COLORS["orange"], 6)
+        self._sparks(world_x, y, COLORS["orange"], 8)
+        self._debris(world_x, y)
 
     def _sparks(self, world_x: float, y: float, color: tuple[int, int, int], count: int) -> None:
         if len(self.sparks) > 80:
             return
         for _ in range(count):
             angle = self.rng.random() * math.tau
-            speed = self.rng.uniform(0.4, 1.5)
+            speed = self.rng.uniform(0.6, 2.0)
             self.sparks.append(
                 Spark(
                     world_x,
                     y,
-                    math.cos(angle) * speed,
-                    math.sin(angle) * speed,
+                    math.cos(angle) * speed * 1.4,
+                    math.sin(angle) * speed * 1.4,
                     color,
                     self.rng.uniform(8, 16),
+                )
+            )
+
+    def _debris(self, world_x: float, y: float) -> None:
+        if len(self.debris) > 40:
+            return
+        colors = (COLORS["steel"], COLORS["orange"], COLORS["highlight"], COLORS["sand"])
+        for _ in range(4):
+            self.debris.append(
+                Debris(
+                    world_x,
+                    y,
+                    self.rng.uniform(-1.6, 1.6),
+                    self.rng.uniform(-2.2, 0.4),
+                    colors[self.rng.randrange(len(colors))],
                 )
             )
 
@@ -418,6 +442,10 @@ class World:
             spark.update(dt)
         for puff in self.puffs:
             puff.update(dt)
+        for puff in self.smoke:
+            puff.update(dt)
+        for chunk in self.debris:
+            chunk.update(dt)
         for floater in self.floaters:
             floater.update(dt)
 
@@ -431,6 +459,8 @@ class World:
         self.explosions = [explosion for explosion in self.explosions if explosion.alive]
         self.sparks = [spark for spark in self.sparks if spark.life > 0]
         self.puffs = [puff for puff in self.puffs if puff.life > 0]
+        self.smoke = [puff for puff in self.smoke if puff.life > 0]
+        self.debris = [chunk for chunk in self.debris if chunk.life > 0]
         self.floaters = [floater for floater in self.floaters if floater.life > 0]
         self.pickups = [
             pickup for pickup in self.pickups if pickup.alive and pickup.world_x - self.camera > -30
@@ -439,7 +469,7 @@ class World:
     def _draw_scenery(self) -> None:
         # The same chunk index always grows the same tree, so the ground
         # doesn't reshuffle while you look at it.
-        chunk = 150
+        chunk = 220
         first = int((self.camera - 30) // chunk)
         last = int((self.camera + INTERNAL_W + 30) // chunk)
         for index in range(max(0, first), last + 1):
@@ -463,7 +493,7 @@ class World:
     def _shake_offset(self) -> tuple[int, int]:
         if self.shake <= 0:
             return 0, 0
-        mag = 2 if self.shake >= 3 else 1
+        mag = 3 if self.shake >= 3 else 2
         jitter = int(self.shake * 3)
         ox = mag if jitter % 2 == 0 else -mag
         oy = mag if jitter % 3 == 0 else -mag
